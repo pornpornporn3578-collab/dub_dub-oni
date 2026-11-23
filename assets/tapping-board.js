@@ -20,7 +20,7 @@
   const chinaGroup=()=>state.country==='CHN'?'g_chn_hainan':state.country==='CHN_YUNNAN'?'g_chn_yunnan':null;
   const eveningScope = () => Boolean(chinaGroup() && data?.history?.rule_overrides?.[chinaGroup()] && data?.method?.china_evening_rule);
   const severityLabels = () => eveningScope()
-    ? [['low','可割胶'],['high','无法割胶']]
+    ? [['low','可割胶'],['medium','中等干扰'],['high','无法割胶']]
     : [['low','无明显干扰'],['medium','中等干扰'],['high','较高干扰']];
   const baseRegions=()=>data.regions.filter(r=>r.country_iso3===countryIso()&&(!chinaGroup()||r.group_id===chinaGroup()||r.group_ids?.includes(chinaGroup())));
   const countryMembers=()=>{const ids=chinaGroup()?data.groups.find(g=>g.group_id===chinaGroup())?.region_ids:data.countries.find(c=>c.country_iso3===countryIso())?.region_ids;return ids?baseRegions().filter(r=>ids.includes(r.id)):baseRegions();};
@@ -30,7 +30,7 @@
   const filtered=()=>regions().filter(r=>(state.group==='all'||state.group==='overlap_details'||r.group_ids?.includes(state.group)||r.group_id===state.group)&&(state.region==='all'||!state.region||r.id===state.region)&&(!state.search||(r.name+' '+r.name_original).toLowerCase().includes(state.search.toLowerCase())));
   const currentGroup=()=>state.group==='overlap_details'?null:state.group==='all' ? (chinaGroup()?data.groups.find(g=>g.group_id===chinaGroup()):data.countries.find(c=>c.country_iso3===countryIso())) : data.groups.find(g=>g.group_id===state.group);
   const weight=r=>state.basis==='production' ? r.reference?.production_tons : state.basis==='area'?r.reference?.tappable_area_ha:1;
-  const scenarioName=()=>eveningScope()?'晚间无雨可割胶':state.scenario==='inclusive'?'含中等干扰（宽松）':'仅无明显干扰（严格）';
+  const scenarioName=()=>state.scenario==='inclusive'?'含中等干扰（宽松）':'仅无明显干扰（严格）';
   const conditionName=()=>eveningScope()?'晚间可割胶日数':state.scenario==='inclusive'?'宽松情景条件日数':'无明显降雨干扰条件日数';
   const revisedWindows=()=>String(data?.method?.local_windows?.dawn||'').includes('07:00');
   function components(day){
@@ -84,7 +84,7 @@
   function localControls(key,extras=''){
     const panel=panels[key];if(!['all','overlap_details'].includes(state.group)&&!groups().some(g=>g.group_id===state.group)){state.group='all';state.region='all';if(!panel.follow)Object.assign(panel.scope,{group:'all',region:'all'});}const people=candidates(),basis=basisOptions();if(!basis.some(([id])=>id===state.basis)){state.basis=basis[0][0];if(!panel.follow)panel.scope.basis=state.basis;}
     if(state.region!=='all'&&!people.some(r=>r.id===state.region)){state.region='all';if(!panel.follow)panel.scope.region='all';}
-    const choices={country:countryOptions(),group:[['all','全部大区'],...groups().map(g=>[g.group_id,g.label]),...(overlappingDetails().length?[['overlap_details','重叠县级样本（仅详情）']]:[])],region:[['all','全部产区'],...people.slice().sort((a,b)=>(b.reference?.production_tons||0)-(a.reference?.production_tons||0)).map(r=>[r.id,r.name])],basis,scenario:eveningScope()?[[state.scenario,'晚间无雨可割胶']]:[['strict','仅无明显干扰（严格）'],['inclusive','含中等干扰（宽松）']]};
+    const choices={country:countryOptions(),group:[['all','全部大区'],...groups().map(g=>[g.group_id,g.label]),...(overlappingDetails().length?[['overlap_details','重叠县级样本（仅详情）']]:[])],region:[['all','全部产区'],...people.slice().sort((a,b)=>(b.reference?.production_tons||0)-(a.reference?.production_tons||0)).map(r=>[r.id,r.name])],basis,scenario:[['strict','仅无明显干扰（严格）'],['inclusive','含中等干扰（宽松）']]};
     const labels={country:'国家 / 区域',group:'大区',region:'产区',basis:'历史汇总权重',scenario:'评估情景'};
     return `<div class="tb-local-controls" data-tb-component="${key}"><div class="tb-sync"><label><input type="checkbox" data-tb-follow="${key}"${panel.follow?' checked':''}>跟随全局</label><button type="button" data-tb-sync="${key}">恢复同步</button><span>${panel.follow?'范围与情景同步 · 时间独立':'本块独立 · 不改变其他模块'}</span></div><div class="tb-controls"><div class="tb-scope-row">${scopeKeys.map(field=>`<label>${labels[field]}<select id="tb-${key}-${field}" data-tb-scope="${field}">${options(choices[field],state[field])}</select></label>`).join('')}</div>${extras?`<div class="tb-time-row">${extras}</div>`:''}</div></div>`;
   }
@@ -122,7 +122,7 @@
     const latest=data.date_range.end;state.date=latest;state.year=Number(latest.slice(0,4));state.years=availableYears().slice(-10);
     host.innerHTML=`<div class="tb-heading"><div><span class="tb-eyebrow">PRODUCTION WEATHER · 天气条件诊断</span><h2>割胶天气评估</h2><p class="tb-note">按当地研究窗口的小时降雨评估天气干扰，不等同于实际开割、可割天数或减产量。</p></div><div class="tb-source-stamp"><b>历史再分析</b><span>历史导出截止 ${escape(latest)}</span></div></div>
       <div class="tb-controls"><label>国家 / 区域<select id="tb-country"></select></label><label>产区大区<select id="tb-group"></select></label><label>产区<select id="tb-region"></select></label><label>汇总权重<select id="tb-basis"></select></label><label>搜索产区<input id="tb-search" placeholder="输入产区名称"></label></div>
-      <div class="tb-assessment"><div id="tb-scenarios"><span class="tb-field-title">评估情景</span><div class="tb-segment" role="group" aria-label="天气条件情景"><button type="button" data-tb-scenario="strict">仅无明显干扰 <small>严格</small></button><button type="button" data-tb-scenario="inclusive">含中等干扰 <small>宽松</small></button></div></div><label class="tb-window">近期观察窗口<select id="tb-window">${options([1,7,14,30,60,90].map(n=>[String(n),n===1?'最近一天':n+'天']),String(state.window))}</select></label><p class="tb-note" id="tb-scenario-note"></p></div>
+      <div class="tb-assessment"><div><span class="tb-field-title">评估情景</span><div class="tb-segment" role="group" aria-label="天气条件情景"><button type="button" data-tb-scenario="strict">仅无明显干扰 <small>严格</small></button><button type="button" data-tb-scenario="inclusive">含中等干扰 <small>宽松</small></button></div></div><label class="tb-window">近期观察窗口<select id="tb-window">${options([1,7,14,30,60,90].map(n=>[String(n),n===1?'最近一天':n+'天']),String(state.window))}</select></label><p class="tb-note" id="tb-scenario-note"></p></div>
       <p class="tb-note" id="tb-reference"></p><div class="tb-cards" id="tb-cards"></div>
       <section class="tb-panel tb-trend-panel"><div class="tb-section-heading"><div><h3>降雨干扰结构与天气条件趋势</h3><p class="tb-note" id="tb-trend-note"></p></div><label class="tb-date-control">详情日期<select id="tb-date"></select></label></div><div id="tb-timeline" class="tb-trend-chart" aria-label="降雨干扰等级和完整度时间趋势"></div><p class="tb-note">色带表示已知样本中各干扰等级的比例；虚线表示参考权重的数据完整度。点击日期可联动下方详情。观察跨度不是割胶制度周期。</p></section>
       <section class="tb-panel"><div class="tb-section-heading"><div><h3 id="tb-day-title"></h3><p class="tb-note" id="tb-day-note"></p></div><span class="tb-badge" id="tb-day-scenario"></span></div><div class="tb-split" id="tb-day-columns"><div><h4 class="tb-low" id="tb-good-title"></h4><div id="tb-good" class="tb-region-list"></div></div><div><h4 class="tb-high" id="tb-bad-title"></h4><div id="tb-bad" class="tb-region-list"></div></div><div id="tb-missing-column" hidden><h4 class="tb-unknown">数据不足，暂不评估</h4><div id="tb-missing" class="tb-region-list"></div></div></div><p id="tb-diagnosis-rule" class="tb-note">先逐格点判定，再按格点权重汇总；不将全区平均雨量重新分级。区域提示等级：较高干扰权重达到50%时提示较高，否则中等＋较高达到25%时提示中等，其余提示无明显干扰。25%/50%只是展示门槛，不是官方停割标准；请同时看三类占比。雨量及有雨小时是样本加权均值，有雨小时不是全产区统一持续时长，格点占比也不是已核实的全府胶园覆盖比例。</p></section>
@@ -180,9 +180,8 @@
     const referenceBits=[totalProd>0?`${fmt(totalProd/10000,2)} 万吨参考产量`:'',totalArea>0?`${fmt(totalArea,0)} 公顷参考可割面积`:''].filter(Boolean);
     document.getElementById('tb-reference').textContent=referenceBits.length?`${names[state.country]||data.countries.find(c=>c.country_iso3===countryIso())?.label} · ${years.join('/')}年参考口径 · ${referenceBits.join(' / ')} · 已匹配 ${references.length} 个地区。`:'暂无匹配的产量或可割面积，采用地区样本等权；不表示全国胶园面积加权。';
     if(state.country==='IND')document.getElementById('tb-reference').textContent+=' 全国仅纳入 Kerala 母州与其他州，5个重叠县级样本仅详情展示，避免重复计算。';
-    document.getElementById('tb-scenarios').hidden = eveningScope();
     host.querySelectorAll('[data-tb-scenario]').forEach(b=>{b.classList.toggle('is-active',b.dataset.tbScenario===state.scenario);b.setAttribute('aria-pressed',String(b.dataset.tbScenario===state.scenario));});
-    document.getElementById('tb-scenario-note').textContent=(eveningScope()?data.method.china_evening_rule:state.scenario==='inclusive'?'宽松敏感性情景：计入中等干扰，仅作阈值比较，不代表实际可以割胶。':'严格情景：仅纳入无明显降雨干扰，仍需结合树皮干燥、雨挡与休割制度。')+' 所有卡片按观察窗口同步；首张固定国家总体。最近一天指最新历史再分析日，不是今天的预报。搜索只筛选成员列表，下方图表时间独立。';
+    document.getElementById('tb-scenario-note').textContent=(eveningScope()?data.method.china_evening_rule+' 两个情景使用相同的晚间阈值。':state.scenario==='inclusive'?'宽松敏感性情景：计入中等干扰，仅作阈值比较，不代表实际可以割胶。':'严格情景：仅纳入无明显降雨干扰，仍需结合树皮干燥、雨挡与休割制度。')+' 所有卡片按观察窗口同步；首张固定国家总体。最近一天指最新历史再分析日，不是今天的预报。搜索只筛选成员列表，下方图表时间独立。';
     const period=state.window===1?'最近一天 · '+(dates.at(-1)||'—'):'近'+state.window+'日平均 · '+(dates[0]||'—')+'—'+(dates.at(-1)||'—');
     document.getElementById('tb-cards').innerHTML=cardScopes().map(scope=>{
       const a=cardWindowSummary(scope,dates),amount=favorableAmount(a),weighting=scope.item?.name?'本区格点分量':basisNames[state.basis];
@@ -191,7 +190,9 @@
     }).join('');
   }
   function renderDiagnosis(subset){
-    document.getElementById('tb-diagnosis-rule').hidden = eveningScope();
+    const ruleNote = document.getElementById('tb-diagnosis-rule');
+    if (!ruleNote.dataset.morning) ruleNote.dataset.morning = ruleNote.textContent;
+    ruleNote.textContent = eveningScope() ? data.method.china_evening_rule : ruleNote.dataset.morning;
     const agg=aggregateScope(rangeRegions(),state.date);document.getElementById('tb-day-title').textContent=state.date+' · 产区窗口诊断';document.getElementById('tb-day-scenario').textContent=scenarioName();
     document.getElementById('tb-day-note').textContent=`情景对应比例 ${percent(agg.share)}；参考权重数据完整度 ${percent(agg.coverage)}。${favorableAmount(agg)?favorableAmount(agg)+'；'+adverseAmount(agg)+'。':''}${agg.partialCount?' '+agg.partialCount+' 个地区的格点未全部完整，当量仅纳入完整地区。':''}`;
     const buckets={good:[],bad:[],missing:[]};for(const r of sorted()){const d=byDate(r,state.date);buckets[!d||d.risk_level==='unknown'?'missing':eligibleRegion(d)?'good':'bad'].push({r,d});}
@@ -203,9 +204,10 @@
   function regionRow(r,d){
     if (r.tapping_rule && r.tapping_rule === data.history?.rule_overrides?.[r.id]) {
       const rain = d?.evening_rain_mm;
-      const total = !Number.isFinite(rain) ? '时段未完整' : rain > 0 && rain < 0.01 ? '&lt;0.01 mm' : fmt(rain,2)+' mm';
+      const limit = data.method.evening_rain_threshold_mm;
+      const total = !Number.isFinite(rain) ? '时段未完整' : escape(eveningAmount(rain,limit))+' mm';
       const hours = Number.isFinite(d?.observed_window_hours) ? fmt(d.observed_window_hours,0)+'/5 小时' : '—';
-      return `<article class="tb-region-row"><div class="tb-region-top"><strong>${escape(r.name)}</strong><span>${Number.isFinite(r.reference?.production_tons)?fmt(r.reference.production_tons/10000,2)+' 万吨':'无参考产量'}</span></div><small>${escape(r.group_label||'')}</small><div class="tb-window-values"><span>北京时间 19:00–24:00 降水量<b>${total}</b></span><span>有效小时<b>${hours}</b></span></div><p class="tb-reason">${escape(d?.reason || '数据不足')}</p></article>`;
+      return `<article class="tb-region-row"><div class="tb-region-top"><strong>${escape(r.name)}</strong><span>${Number.isFinite(r.reference?.production_tons)?fmt(r.reference.production_tons/10000,2)+' 万吨':'无参考产量'}</span></div><small>${escape(r.group_label||'')}</small><div class="tb-window-values"><span>北京时间 19:00–24:00 降水量<b>${total}</b></span><span>无法割胶阈值<b>累计 ≥ ${fmt(limit,1)} mm</b></span><span>有降水的小时数<b>${fmt(d?.evening_rain_hours,0)} 小时</b></span><span>有效小时<b>${hours}</b></span></div><p class="tb-reason">${escape(d?.reason || '数据不足')}</p></article>`;
     }
     const preMm=d?.pre_dawn_rain_mm??d?.previous_night_rain_mm,preHours=d?.pre_dawn_rain_hours??d?.previous_night_rain_hours,triggers=d?.trigger_shares,newRules=data.schema_version>=4||d&&'stage_03_05_level' in d,triggerNames={dawn_heavy:'阶段雨量或有雨小时区间触发',dawn_wet:'研究窗口有阈值雨',pre_dawn_wet:'割前窗口有阈值雨'};
     const causes=triggers?Object.entries(triggers).filter(([key,v])=>Number.isFinite(v)&&v>0&&(!newRules||key!=='pre_dawn_wet')).map(([key,v])=>`${triggerNames[key]||key} ${percent(v)}`).join('；'):'',revised=revisedWindows();
@@ -257,22 +259,28 @@
     return payload.entities[id]||null;
   }
   function forecastRows(entity){return (entity?.daily||[]).filter(day=>day.source_type==='forecast'&&day.date>(entity.historical_through||data.date_range.end));}
-  function rainRange(windowRain){
+  function eveningAmount(value,limit){
+    if (value > 0 && value < .01) return '<0.01';
+    if (value < limit && fmt(value,2) === fmt(limit,2)) return '<'+fmt(limit,2);
+    return fmt(value,2);
+  }
+  function rainRange(windowRain,limit){
     if(!windowRain||!Number.isFinite(windowRain.min_mm)||!Number.isFinite(windowRain.max_mm))return '暂无完整窗口';
     if(!windowRain.complete)return '时段 / 样本未完整'+(Number.isFinite(windowRain.covered_hours)?'（已知样本覆盖'+fmt(windowRain.covered_hours,1)+'小时）':'');
-    const mm = value => value > 0 && value < .01 ? '<0.01' : fmt(value,2);
-    const range = windowRain.max_mm === windowRain.min_mm ? mm(windowRain.min_mm) : mm(windowRain.min_mm)+'–'+mm(windowRain.max_mm);
+    const mm = value => Number.isFinite(limit) ? eveningAmount(value,limit) : fmt(value,2);
+    const equal = Number.isFinite(limit) ? windowRain.max_mm === windowRain.min_mm : Math.abs(windowRain.max_mm-windowRain.min_mm)<.005;
+    const range = equal ? mm(windowRain.min_mm) : mm(windowRain.min_mm)+'–'+mm(windowRain.max_mm);
     return range+' mm';
   }
   function forecastWeightLabel(entity){
     const known={user_workbook_F_harvestable_area_ha_unverified:'用户表可收割面积加权（原统计未核验）',equal_sampled_regions_no_complete_harvest_area:'已采样地区等权（不是全国面积）',model_or_polygon_selected_cell_share:'区域模型 / 边界采样格点权重',within_region_weight_from_source_links:'区域来源格点权重',equal_points_no_source_weight:'采样格点等权'};
     return entity?.aggregation_basis_label||entity?.weighting_label||known[entity?.weight_basis]||'气候图固定汇总口径';
   }
-  function eveningForecast(rain,onePoint){
+  function eveningForecast(rain,limit){
     if (!rain || !Number.isFinite(rain.min_mm) || !Number.isFinite(rain.max_mm)) return '数据不足';
-    if (rain.min_mm > 0) return onePoint ? '预报有雨，无法割胶' : '采样区内预报有雨';
+    if (rain.min_mm >= limit) return '预报达到阈值，无法割胶';
     if (!rain.complete) return '数据不足';
-    return rain.max_mm === 0 ? (onePoint ? '预报无雨，可割胶' : '全部采样点预报无雨') : '降雨时段待定';
+    return rain.max_mm < limit ? '预报低于阈值，可割胶' : '是否达到阈值待定';
   }
   function renderForecast(){
     const box=document.getElementById('tb-forecast');if(!box)return;
@@ -280,8 +288,9 @@
     if(!rows.length){box.innerHTML='<p class="tb-note">当前选择范围暂无可用独立预报。历史再分析仍截止 '+escape(data.date_range.end)+'；未覆盖日期保持缺口，不当作无雨，也不以预报回填历史。</p>';return;}
     const weighting=forecastWeightLabel(entity);
     const evening = eveningScope();
+    const limit = data.method?.evening_rain_threshold_mm;
     const onePoint = scopeItem()?.point_count === 1;
-    box.innerHTML=`<p class="tb-note">预报对象：${escape(entity.name||'所选范围')} · ${escape(weighting)}。此范围历史再分析截至 ${escape(cutoff)}；以下为 ECMWF 模型预报，再分析发布后按日期优先展示再分析。${gap?' 历史截止与首个可用预报之间存在未覆盖日期，明确留空。':''}</p><p class="tb-forecast-scope">历史评估当前使用 ${escape(basisNames[state.basis])} · ${escape(scenarioName())}；本预报固定采用气候图口径，不随历史权重、严格 / 宽松情景或搜索过滤切换，两者不能当作同权重的干扰率比较。</p><div class="tb-table-wrap"><table class="tb-table"><thead><tr><th>当地日期</th><th>${evening?'北京时间19–24时降雨范围':'割胶03–07降雨范围'}</th><th>${evening?'晚间降雨判断':'割前00–03降雨范围'}</th><th>窗口覆盖</th><th>模式起报 UTC</th></tr></thead><tbody>${rows.map(day=>`<tr><td>${escape(day.date)} <span class="tb-forecast-label">预测</span></td><td>${escape(rainRange(evening?day.evening_window_rain:day.main_window_rain))}</td><td>${evening?eveningForecast(day.evening_window_rain,onePoint):escape(rainRange(day.pre_window_rain))}</td><td>${(evening?day.evening_window_rain?.complete:day.main_window_rain?.complete&&day.pre_window_rain?.complete)?'完整':'不完整'} · 样本 ${percent(day.sample_coverage)}</td><td>${escape(day.run_utc||'—')}</td></tr>`).join('')}</tbody></table></div><p class="tb-note">ECMWF 原始累计降雨间隔为3小时或6小时，不能均分成真实小时雨量。范围下限为完整落入窗口的区间雨量，上限包含所有与窗口相交的区间；这是时间边界分配范围，不是概率置信区间。预报单列展示，不计入历史条件日数。</p>`;
+    box.innerHTML=`<p class="tb-note">预报对象：${escape(entity.name||'所选范围')} · ${escape(weighting)}。此范围历史再分析截至 ${escape(cutoff)}；以下为 ECMWF 模型预报，再分析发布后按日期优先展示再分析。${gap?' 历史截止与首个可用预报之间存在未覆盖日期，明确留空。':''}</p><p class="tb-forecast-scope">历史评估当前使用 ${escape(basisNames[state.basis])} · ${escape(scenarioName())}；本预报固定采用气候图口径，不随历史权重、严格 / 宽松情景或搜索过滤切换，两者不能当作同权重的干扰率比较。</p><div class="tb-table-wrap"><table class="tb-table"><thead><tr><th>当地日期</th><th>${evening?'北京时间19–24时降雨范围':'割胶03–07降雨范围'}</th><th>${evening?'00–03背景降雨范围':'割前00–03降雨范围'}</th><th>窗口覆盖</th><th>模式起报 UTC</th></tr></thead><tbody>${rows.map(day=>`<tr><td>${escape(day.date)} <span class="tb-forecast-label">预测</span></td><td>${escape(evening?rainRange(day.evening_window_rain,limit):rainRange(day.main_window_rain))}${evening&&onePoint?' · '+eveningForecast(day.evening_window_rain,limit):''}</td><td>${escape(rainRange(day.pre_window_rain))}</td><td>${(evening?day.evening_window_rain?.complete:day.main_window_rain?.complete&&day.pre_window_rain?.complete)?'完整':'不完整'} · 样本 ${percent(day.sample_coverage)}</td><td>${escape(day.run_utc||'—')}</td></tr>`).join('')}</tbody></table></div><p class="tb-note">ECMWF 原始累计降雨间隔为3小时或6小时，不能均分成真实小时雨量。范围下限为完整落入窗口的区间雨量，上限包含所有与窗口相交的区间；这是时间边界分配范围，不是概率置信区间。预报单列展示，不计入历史条件日数。</p>`;
   }
   function nextDate(date){const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
   function monthComparison(item,years,month,equivalent){

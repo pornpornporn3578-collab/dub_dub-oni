@@ -569,14 +569,7 @@
     const riskRecord = isEra5 && crop === 'rubber' ? matchingRiskRecord() : null;
     const riskDay = latestDay(riskRecord);
     if (riskDay) {
-      if (riskRecord.tapping_rule && riskDay.expected_window_hours === 5) {
-        const result = riskRecord.region_ids
-          ? `已评估样本中无法割胶的比例为 ${pct(riskDay.adverse_share)}`
-          : ({low:'无雨，可割胶', high:'有雨，无法割胶'}[riskDay.risk_level] || '数据不足');
-        parts.push(`${fmtDate(riskDay.date)} 北京时间 19:00–24:00 的割胶天气评估为${result}。`);
-      } else {
-        parts.push(`历史天气不利条件等级：${riskLevel(riskDay.risk_level)[0]}（${fmtDate(riskDay.date)}，不利条件占比 ${pct(riskDay.adverse_share)}）；并非实际停割，详见“割胶天气评估”栏目。`);
-      }
+      parts.push(`历史天气不利条件等级：${riskLevel(riskDay.risk_level)[0]}（${fmtDate(riskDay.date)}，不利条件占比 ${pct(riskDay.adverse_share)}）；并非实际停割，详见“割胶天气评估”栏目。`);
       if (selectedRegion.weight_basis && riskDay.weight_basis && selectedRegion.weight_basis !== riskDay.weight_basis)
         parts.push('本页气候曲线与割胶不利条件使用不同的样本权重口径，数值不能直接相减或视作同一国别覆盖率。');
     } else if (isEra5 && crop === 'rubber') {
@@ -1156,9 +1149,7 @@
     level.className = `risk-level ${levelClass}`; level.textContent = levelText;
     const amount = document.createElement('span'); amount.textContent = `${fmtDate(day?.date)} · 不利条件占比 ${pct(day?.adverse_share)}`;
     const reason = document.createElement('span');
-    const weather = day?.expected_window_hours === 5
-      ? (day.evening_rain_mm == null ? '' : `晚间19–24时降水 ${day.evening_rain_mm > 0 && day.evening_rain_mm < .01 ? '<0.01' : day.evening_rain_mm.toFixed(2)} mm`)
-      : day ? [
+    const weather = day ? [
       day.dawn_rain_mm == null ? '' : `清晨降水 ${Number(day.dawn_rain_mm).toFixed(1)} mm`,
       day.dawn_rain_hours == null ? '' : `清晨有雨 ${Number(day.dawn_rain_hours).toFixed(1)} 小时`,
       day.previous_night_rain_hours == null ? '' : `前夜有雨 ${Number(day.previous_night_rain_hours).toFixed(1)} 小时`
@@ -1278,14 +1269,13 @@
       if (mode === 'region' && Array.isArray(item.point_ids)) {
         const pointDays = (tapping.points || []).filter(point => item.point_ids.includes(point.id))
           .map(point => latestDay(point)).filter(pointDay => pointDay?.date === day?.date);
-        const evening = Boolean(item.tapping_rule) && day?.expected_window_hours === 5;
-        const dawnRain = pointDays.map(pointDay => evening ? pointDay.evening_rain_mm : pointDay.dawn_rain_mm).filter(Number.isFinite);
-        const nightHours = pointDays.map(pointDay => evening ? pointDay.evening_rain_hours : pointDay.previous_night_rain_hours).filter(Number.isFinite);
+        const dawnRain = pointDays.map(pointDay => pointDay.dawn_rain_mm).filter(value => Number.isFinite(Number(value)));
+        const nightHours = pointDays.map(pointDay => pointDay.previous_night_rain_hours).filter(value => Number.isFinite(Number(value)));
         const range = (values, unit) => values.length
           ? `${Math.min(...values).toFixed(1)}${values.length > 1 ? `–${Math.max(...values).toFixed(1)}` : ''} ${unit}` : '—';
         risk.overview.append(
-          riskCard('入选格点主要窗口降水', range(dawnRain, 'mm'), `${evening ? '北京时间19:00–24:00' : tapping.method?.local_windows?.dawn || '以数据说明为准'} · ${dawnRain.length} 个有效格点`),
-          riskCard(evening ? '入选格点晚间有雨' : '入选格点割前有雨', range(nightHours, '小时'), `${evening ? '北京时间19:00–24:00' : tapping.method?.local_windows?.previous_night || '以数据说明为准'} · ${nightHours.length} 个有效格点`),
+          riskCard('入选格点主要窗口降水', range(dawnRain, 'mm'), `${tapping.method?.local_windows?.dawn || '以数据说明为准'} · ${dawnRain.length} 个有效格点`),
+          riskCard('入选格点割前有雨', range(nightHours, '小时'), `${tapping.method?.local_windows?.previous_night || '以数据说明为准'} · ${nightHours.length} 个有效格点`),
           riskCard('关联暂定格点', String(item.point_count ?? item.point_ids.length), item.quality_warning || '格点不等于整片胶园')
         );
         const referenceTons = day?.reference_annual_production_exposed_tons_proxy;
@@ -1315,13 +1305,12 @@
       const response = await fetch(new URL('tapping.json', base), {cache: 'no-store'});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      if (![1, 2, 3, 4].includes(data.schema_version) || !Array.isArray(data.regions)) throw new Error('割胶风险文件格式不符合支持的版本');
+      if (![1, 2, 3].includes(data.schema_version) || !Array.isArray(data.regions)) throw new Error('割胶风险文件格式不符合支持的版本');
       tapping = data;
       if (!risk.country) { renderAutoReading(); return; }
       const method = data.method || {};
       $('risk-method-text').textContent = [
         `资料：${data.observation_type || 'ERA5-Land 历史再分析'}；${fmtDate(data.date_range?.start)}—${fmtDate(data.date_range?.end)}。`,
-        method.china_evening_rule,
         `前夜窗口：${method.local_windows?.previous_night || '—'}；清晨窗口：${method.local_windows?.dawn || '—'}。有雨小时阈值：${method.rain_hour_threshold_mm ?? '—'} mm/h。`,
         ...Object.entries(method.risk_rules || {}).map(([key, rule]) => `${riskLevel(key)[0]}：${rule}`),
         method.threshold_status || '',
